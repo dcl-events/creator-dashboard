@@ -34,7 +34,18 @@ files = {}
 for ag in AGENCIES:
     fs = sorted(f for f in glob.glob(f"{DL}/{ag}_Backstage_TikTokLIVE/tt_creator_*.xlsx") if "asof" not in f)
     files[ag] = fs
-latest_month = max(re.search(r"_(\d{6})_", f).group(1) for fs in files.values() for f in fs)
+# 月はファイル名ではなく中身の「データ期間」で決める（月初はファイル名が翌月でも中身は前月のことがある）
+fdate = lambda f: re.search(r"_(\d{4}-\d{2}-\d{2})_", f).group(1)
+_pm = {}
+def period_month(f):
+    if f not in _pm:
+        ws = openpyxl.load_workbook(f, read_only=False).active
+        v = str(ws.cell(2, 1).value or "")
+        m = re.match(r"(\d{4})-(\d{2})-\d{2}", v)
+        _pm[f] = m.group(1) + m.group(2) if m else re.search(r"_(\d{6})_", f).group(1)
+    return _pm[f]
+for ag in files: files[ag] = sorted(files[ag], key=fdate)
+latest_month = max(period_month(fs[-1]) for fs in files.values())
 
 # ライバー名（表示名）＝毎朝のnicknames_*.json（creatorId→liverName）
 names = {}
@@ -65,7 +76,7 @@ def fetch_avatar(cid):
 
 people = {}
 for ag, fs in files.items():
-    mfs = [f for f in fs if f"_{latest_month}_" in f]
+    mfs = [f for f in fs if period_month(f) == latest_month]
     latest = mfs[-1]
     for r in rows(latest):
         cur, prev = num(r["ダイヤモンド"]) or 0, num(r["先月のダイヤモンド数"]) or 0
